@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Send,
@@ -9,11 +10,11 @@ import {
   AlertTriangle,
   RefreshCw,
   ChevronUp,
+  Maximize2,
+  Minimize2,
+  Ban,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
-
-import { Maximize2, Minimize2 } from "lucide-react";
-import { createPortal } from "react-dom";
 
 export interface ChatLead {
   id: number;
@@ -32,6 +33,8 @@ interface ChatMessage {
   timestamp: string;
   status?: string;
 }
+
+type ManualStopReason = "ONBOARDED" | "CALL_BOOKED" | "MANUAL_OPT_OUT";
 
 interface Props {
   lead: ChatLead | null;
@@ -80,8 +83,16 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [conflictError, setConflictError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+
+  // Manual Stop Drip state
+  const [showStopConfirm, setShowStopConfirm] = useState(false);
+  const [stopReason, setStopReason] = useState<ManualStopReason>("ONBOARDED");
+  const [stoppingDrip, setStoppingDrip] = useState(false);
+  const [isDripStopped, setIsDripStopped] = useState(false);
+  const [stopError, setStopError] = useState<string | null>(null);
+
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const fetchHistory = useCallback(
     async (opts?: { before?: string; silent?: boolean }) => {
@@ -100,7 +111,8 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
         const res = await fetch(
           `/api/whatsapp/chat/${encodeURIComponent(
             lead.place_id
-          )}?${qs.toString()}`
+          )}?${qs.toString()}`,
+          { cache: "no-store" }
         );
         const d = await res.json().catch(() => ({}));
         if (!res.ok || d.success === false) {
@@ -129,7 +141,8 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
             if (incoming.length === 0) return prev;
             if (
               incoming.some((m) => m.direction === "IN") &&
-              !lead.wa_opted_out
+              !lead.wa_opted_out &&
+              !isDripStopped
             ) {
               setConflictError(null);
             }
@@ -171,18 +184,24 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
         }
       }
     },
-    [lead?.place_id, lead?.wa_opted_out]
+    [lead?.place_id, lead?.wa_opted_out, isDripStopped]
   );
 
   useEffect(() => {
     if (!lead) return;
+    const alreadyStopped =
+      Boolean(lead.wa_opted_out) || lead.wa_status === "OPTED_OUT";
     setMessages([]);
     setNextCursor(null);
     setHasMore(false);
     setText("");
     setError(null);
+    setShowStopConfirm(false);
+    setStopReason("ONBOARDED");
+    setStopError(null);
+    setIsDripStopped(alreadyStopped);
     setConflictError(
-      lead.wa_opted_out ? "This lead has opted out of WhatsApp messages." : null
+      alreadyStopped ? "This lead has opted out of WhatsApp messages." : null
     );
     fetchHistory();
 
@@ -192,20 +211,46 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
     return () => clearInterval(interval);
   }, [lead, fetchHistory]);
 
-  useEffect(() => {
-    if (!lead) return;
-    setMessages([]);
-    setNextCursor(null);
-    setHasMore(false);
-    setText("");
-    setError(null);
-    setConflictError(
-      lead.wa_opted_out ? "This lead has opted out of WhatsApp messages." : null
-    );
-    fetchHistory();
-  }, [lead, fetchHistory]);
+  if (!lead || typeof document === "undefined") return null;
 
-  if (!lead) return null;
+  const canStopDrip = Boolean(lead.wa_status) && !isDripStopped;
+
+  const handleStopDrip = async () => {
+    if (!lead.place_id || stoppingDrip) return;
+    setStoppingDrip(true);
+    setStopError(null);
+
+    try {
+      const res = await fetch(
+        `/api/crm/whatsapp/leads/${encodeURIComponent(lead.place_id)}/stop`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: stopReason }),
+        }
+      );
+      const d = await res.json().catch(() => ({}));
+
+      if (!res.ok || d.success === false) {
+        const msg = d.error || `Failed to stop drip (${res.status})`;
+        setStopError(msg);
+        toast.error(msg, lead.name);
+        return;
+      }
+
+      setIsDripStopped(true);
+      setShowStopConfirm(false);
+      setConflictError("WhatsApp drip stopped for this lead.");
+      toast.success("WhatsApp drip stopped", lead.name);
+      onReplied?.();
+    } catch (e: any) {
+      const msg = e?.message || "Failed to stop WhatsApp drip";
+      setStopError(msg);
+      toast.error(msg, lead.name);
+    } finally {
+      setStoppingDrip(false);
+    }
+  };
 
   const sendReply = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -261,10 +306,10 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
 
   const oldestCursor = nextCursor || messages[0]?.id || undefined;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-sm animate-fade-in">
       <div
-        className={`w-full bg-slate-950 border-l border-slate-800 shadow-2xl flex flex-col h-full transition-all duration-200 ${
+        className={`w-full bg-slate-950 border-l border-slate-800 shadow-2xl flex flex-col h-screen transition-all duration-200 ${
           isExpanded ? "max-w-4xl" : "max-w-lg"
         }`}
       >
@@ -284,6 +329,21 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            {canStopDrip && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowStopConfirm((prev) => !prev);
+                  setStopError(null);
+                }}
+                disabled={stoppingDrip}
+                title="Stop automated WhatsApp drip"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 transition-colors disabled:opacity-50"
+              >
+                <Ban className="w-3.5 h-3.5" />
+                <span>Stop Drip</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsExpanded((prev) => !prev)}
@@ -317,13 +377,60 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
           </div>
         </div>
 
+        {/* Inline Stop Drip Confirmation */}
+        {showStopConfirm && !isDripStopped && (
+          <div className="px-4 py-3 border-b border-rose-500/30 bg-rose-950/35 space-y-2.5">
+            <div className="text-xs font-medium text-rose-200">
+              Stop automated WhatsApp follow-ups for this lead?
+            </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <select
+                value={stopReason}
+                onChange={(e) =>
+                  setStopReason(e.target.value as ManualStopReason)
+                }
+                disabled={stoppingDrip}
+                className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-rose-400"
+              >
+                <option value="ONBOARDED">Customer Applied / Onboarded</option>
+                <option value="CALL_BOOKED">Call Booked / Active Sales</option>
+                <option value="MANUAL_OPT_OUT">Manual Opt-Out</option>
+              </select>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowStopConfirm(false)}
+                  disabled={stoppingDrip}
+                  className="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStopDrip}
+                  disabled={stoppingDrip}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 hover:bg-rose-500 text-white transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  {stoppingDrip && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  )}
+                  <span>{stoppingDrip ? "Stopping..." : "Confirm Stop"}</span>
+                </button>
+              </div>
+            </div>
+            {stopError && (
+              <div className="text-[11px] text-rose-300">{stopError}</div>
+            )}
+          </div>
+        )}
+
         {/* Messages */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-950">
           {hasMore && oldestCursor && (
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={() => fetchHistory(oldestCursor)}
+                onClick={() => fetchHistory({ before: oldestCursor })}
                 disabled={loadingOlder}
                 className="px-3 py-1.5 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 font-semibold flex items-center gap-1.5 disabled:opacity-50"
               >
@@ -385,7 +492,7 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
           <div ref={bottomRef} />
         </div>
 
-        {/* 409 Conflict Banner */}
+        {/* 409 Conflict / Stopped Banner */}
         {conflictError && (
           <div className="mx-4 mb-2 p-3 rounded-xl bg-amber-950/60 border border-amber-500/40 text-amber-200 text-xs flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -424,6 +531,7 @@ export const WhatsAppChatDrawer: React.FC<Props> = ({
           </button>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

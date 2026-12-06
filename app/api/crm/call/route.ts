@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPool, initDatabase } from '@/lib/db';
 import { getSessionUser } from '@/lib/auth';
+import { loadWaSettings } from '@/lib/whatsapp-settings';
+import { mapCrmStageToStopReason, stopWhatsAppDrip } from '@/lib/whatsapp-service';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +83,50 @@ export async function POST(req: NextRequest) {
         leadId,
       ]
     );
+
+    // 4. Auto-stop WhatsApp drip if lead moved into a conversion / onboarding stage
+    const stopReason = mapCrmStageToStopReason(status);
+    if (stopReason) {
+      try {
+        const [leadRows]: any = await db.execute(
+          'SELECT place_id, wa_status, wa_opted_out FROM leads WHERE id = ? LIMIT 1',
+          [leadId]
+        );
+        const lead = leadRows[0];
+
+        if (lead?.place_id && lead.wa_status && !lead.wa_opted_out) {
+          const waSettings = await loadWaSettings(db);
+          const waResult = await stopWhatsAppDrip(lead.place_id, stopReason, waSettings);
+
+          if (waResult.success && !waResult.skipped) {
+            await db.execute(
+              `UPDATE leads
+               SET wa_status = 'OPTED_OUT',
+                   wa_opted_out = 1,
+                   wa_needs_human_reply = 0,
+                   wa_last_event_at = NOW(),
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = ?`,
+              [leadId]
+            );
+
+            await db.execute(
+              `INSERT INTO whatsapp_logs (lead_id, place_id, event, direction, detail, actor_user_id)
+               VALUES (?, ?, 'OPTED_OUT', 'SYSTEM', ?, ?)`,
+              [
+                leadId,
+                String(lead.place_id).slice(0, 120),
+                `Auto-stopped on CRM stage "${status}" (${stopReason})`,
+                user.id,
+              ]
+            );
+          }
+        }
+      } catch (waErr) {
+        // Never block CRM status updates if the WhatsApp microservice is unreachable
+        console.error('[API /api/crm/call POST] Auto-stop WA drip failed:', waErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,
