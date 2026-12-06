@@ -1,16 +1,35 @@
-// Shared by client and server. Keep service keys in sync with the drip microservice (GET /api/integration/services).
-
-// Only Website Development is live for now (it uses the approved generic biz_seq_NN templates).
-// To add a pitch later: create + get its 15 templates approved, add its key to ENABLED_SERVICE_TYPES on the
-// drip service, then add the line here:
-//   { key: 'ai_automation', label: 'AI Automation' },
-//   { key: 'api_integration', label: 'API Integration' },
+// Shared by client and server. Keep service keys in sync with wa-drip-service.
 export const WA_SERVICES = [
-  { key: 'web_development', label: 'Website Development' },
+  { key: 'WEB_DEV', label: 'Website Development' },
+  { key: 'AI_AUTOMATION', label: 'AI Automation' },
+  { key: 'INTEGRATION', label: 'API Integration' },
 ] as const;
 
 export type WaServiceKey = (typeof WA_SERVICES)[number]['key'];
-export const isWaServiceKey = (v: unknown): v is WaServiceKey => WA_SERVICES.some((s) => s.key === v);
+
+const LEGACY_SERVICE_MAP: Record<string, WaServiceKey> = {
+  web_development: 'WEB_DEV',
+  web_dev: 'WEB_DEV',
+  ai_automation: 'AI_AUTOMATION',
+  api_integration: 'INTEGRATION',
+  integration: 'INTEGRATION',
+};
+
+export function normalizeWaServiceKey(v: unknown): WaServiceKey | null {
+  if (typeof v !== 'string') return null;
+  const trimmed = v.trim();
+  const upper = trimmed.toUpperCase();
+  if (WA_SERVICES.some((s) => s.key === upper)) return upper as WaServiceKey;
+  return LEGACY_SERVICE_MAP[trimmed.toLowerCase()] ?? null;
+}
+
+export const isWaServiceKey = (v: unknown): v is WaServiceKey => normalizeWaServiceKey(v) !== null;
+
+export const WA_STEP1_BUTTONS = [
+  { type: 'QUICK_REPLY', label: 'Tell me more' },
+  { type: 'QUICK_REPLY', label: 'Not Interested' },
+  { type: 'URL', label: 'View Our Services' },
+] as const;
 
 export const WA_TOTAL_STEPS = 15;
 export const WA_STEPS: { n: number; label: string }[] = [
@@ -48,6 +67,7 @@ export const WA_SKIP_REASON_LABELS: Record<string, string> = {
 
 export const WA_FILTER_OPTIONS = [
   { value: 'ALL', label: 'WhatsApp: All' },
+  { value: 'HUMAN_REPLY_NEEDED', label: 'Needs human reply' },
   { value: 'NOT_ENROLLED', label: 'Not enrolled' },
   { value: 'ENROLLED', label: 'Enrolled / messaged' },
   { value: 'REPLIED', label: 'Replied' },

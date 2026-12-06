@@ -82,27 +82,27 @@ export async function initDatabase(): Promise<void> {
     await db.execute(`UPDATE users SET plain_password = 'owner123' WHERE email = 'owner@radar.com' AND (plain_password IS NULL OR plain_password = '')`);
     await db.execute(`UPDATE users SET plain_password = 'manager123' WHERE email = 'manager@radar.com' AND (plain_password IS NULL OR plain_password = '')`);
     await db.execute(`UPDATE users SET plain_password = 'caller123' WHERE email IN ('caller1@radar.com', 'caller2@radar.com') AND (plain_password IS NULL OR plain_password = '')`);
-  } catch (upErr) {}
+  } catch (upErr) { }
 
   // Ensure target, salary, multiplier, and avatar columns exist in users table
   try {
     await db.execute(`ALTER TABLE users ADD COLUMN avatar_url MEDIUMTEXT NULL;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users ADD COLUMN monthly_salary DECIMAL(10,2) DEFAULT 0;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users ADD COLUMN target_multiplier DECIMAL(5,2) DEFAULT 5.00;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users MODIFY COLUMN target_multiplier DECIMAL(5,2) DEFAULT 5.00;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users ADD COLUMN monthly_revenue_target DECIMAL(10,2) DEFAULT 0;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users ADD COLUMN daily_call_target INT DEFAULT 50;`);
-  } catch (e) {}
+  } catch (e) { }
 
   // 2. Leads Table
   await db.execute(`
@@ -134,54 +134,54 @@ export async function initDatabase(): Promise<void> {
 
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN owner_name VARCHAR(120) NULL AFTER name;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN lead_score VARCHAR(20) DEFAULT 'WARM' AFTER lead_type;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN source VARCHAR(50) DEFAULT 'SCRAPER' AFTER lead_score;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN created_by INT NULL AFTER assigned_to;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN created_by_name VARCHAR(120) NULL AFTER created_by;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN deal_value DECIMAL(10,2) DEFAULT 0.00 AFTER status;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN is_blacklisted TINYINT(1) DEFAULT 0 AFTER deal_value;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN blacklist_reason VARCHAR(255) NULL AFTER is_blacklisted;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN is_archived TINYINT(1) DEFAULT 0 AFTER blacklist_reason;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN is_trashed TINYINT(1) DEFAULT 0 AFTER is_archived;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE leads ADD COLUMN trashed_at DATETIME NULL AFTER is_trashed;`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`ALTER TABLE users MODIFY COLUMN status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE';`);
-  } catch (e) {}
+  } catch (e) { }
 
   // Performance Indexes for fast queries with 50,000+ leads
   try {
     await db.execute(`CREATE INDEX idx_leads_assigned_status ON leads (assigned_to, status, is_trashed);`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`CREATE INDEX idx_leads_phone ON leads (phone);`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`CREATE INDEX idx_leads_status_created ON leads (status, created_at);`);
-  } catch (e) {}
+  } catch (e) { }
   try {
     await db.execute(`CREATE INDEX idx_call_logs_caller_created ON call_logs (caller_id, created_at);`);
-  } catch (e) {}
+  } catch (e) { }
 
   // 3. System Settings Table
   await db.execute(`
@@ -217,6 +217,10 @@ export async function initDatabase(): Promise<void> {
   await addColumnIfMissing(db, 'leads', 'wa_last_event_at', 'DATETIME NULL');
   await addColumnIfMissing(db, 'leads', 'wa_last_error', 'VARCHAR(255) NULL');
   await addIndexIfMissing(db, 'leads', 'idx_leads_wa_status', '(wa_status)');
+  await addColumnIfMissing(db, 'leads', 'wa_needs_human_reply', 'TINYINT(1) NOT NULL DEFAULT 0');
+  await addColumnIfMissing(db, 'leads', 'wa_last_inbound_at', 'DATETIME NULL');
+  await addColumnIfMissing(db, 'leads', 'wa_last_inbound_preview', 'VARCHAR(255) NULL');
+  await addIndexIfMissing(db, 'leads', 'idx_leads_wa_human_reply', '(wa_needs_human_reply)');
 
   await db.execute(`
     CREATE TABLE IF NOT EXISTS whatsapp_logs (

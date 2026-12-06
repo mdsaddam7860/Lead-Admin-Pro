@@ -16,7 +16,11 @@ async function call<T>(
   opts: { method?: string; body?: unknown; key?: 'api' | 'admin' | 'none'; timeoutMs?: number } = {}
 ): Promise<{ status: number; data: T }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (opts.key !== 'none') headers['X-API-Key'] = opts.key === 'admin' ? s.serviceAdminKey : s.serviceApiKey;
+  if (opts.key !== 'none') {
+    headers['x-api-key'] = opts.key === 'admin'
+      ? s.serviceAdminKey
+      : s.serviceApiKey;
+  }
   let res: Response;
   try {
     res = await fetch(`${base(s)}${path}`, {
@@ -56,23 +60,58 @@ export interface ImportResponse {
 }
 
 export async function serviceImport(s: WaSettings, leads: unknown[]): Promise<ImportResponse> {
-  const { status, data } = await call<ImportResponse>(s, '/api/integration/import', { method: 'POST', body: leads, timeoutMs: 120_000 });
+  const { status, data } = await call<ImportResponse>(s, '/api/integration/import', {
+    method: 'POST',
+    key: 'api',
+    body: leads,
+    timeoutMs: 120_000,
+  });
   if (status === 401) throw new WaServiceError('Drip service rejected the API key (401)', 401);
   if (status >= 400 || !data.success) throw new WaServiceError(data.error || `Drip service error (${status})`, status);
   return data;
 }
 
-export async function serviceStatusBatch(s: WaSettings, placeIds: string[]): Promise<Map<string, ServiceLeadStatus>> {
+export async function serviceStatusBatch(s: WaSettings, placeIds: string[]) {
   const out = new Map<string, ServiceLeadStatus>();
   for (let i = 0; i < placeIds.length; i += 500) {
-    const { status, data } = await call<{ success: boolean; statuses: ServiceLeadStatus[] }>(s, '/api/integration/status/batch', {
-      method: 'POST',
-      body: { placeIds: placeIds.slice(i, i + 500) },
-    });
+    const { status, data } = await call<{ success: boolean; statuses: ServiceLeadStatus[] }>(
+      s,
+      '/api/integration/status/batch',
+      {
+        method: 'POST',
+        key: 'api',
+        body: { placeIds: placeIds.slice(i, i + 500) },
+      }
+    );
     if (status >= 400 || !data.success) throw new WaServiceError(`Status lookup failed (${status})`, status);
     for (const st of data.statuses) out.set(st.placeId, st);
   }
   return out;
+}
+
+export async function serviceGetChat(
+  s: WaSettings,
+  placeId: string,
+  params: { limit?: string; before?: string } = {}
+) {
+  const qs = new URLSearchParams();
+  if (params.limit) qs.set('limit', params.limit);
+  if (params.before) qs.set('before', params.before);
+  const query = qs.toString() ? `?${qs.toString()}` : '';
+  return call<Record<string, unknown>>(s, `/api/integration/chat/${encodeURIComponent(placeId)}${query}`, {
+    method: 'GET',
+    key: 'api',
+    timeoutMs: 15_000,
+  });
+}
+
+export async function serviceSendChatReply(s: WaSettings, placeId: string, text: string) {
+  return call<Record<string, unknown>>(s, `/api/integration/chat/${encodeURIComponent(placeId)}/reply`, {
+    method: 'POST',
+    key: 'api',
+    body: { text },
+    timeoutMs: 15_000,
+  });
 }
 
 export async function serviceHealth(s: WaSettings) {
@@ -81,7 +120,7 @@ export async function serviceHealth(s: WaSettings) {
 
 /** 404 on an unknown id proves the key is accepted; 401 means it isn't. */
 export async function serviceAuthProbe(s: WaSettings) {
-  return call<unknown>(s, '/api/integration/status/__crm_ping__', { timeoutMs: 8_000 });
+  return call<unknown>(s, '/api/integration/status/__crm_ping__', { key: 'api', timeoutMs: 8_000 });
 }
 
 export async function servicePushConfig(s: WaSettings, patch: Record<string, string | boolean>) {

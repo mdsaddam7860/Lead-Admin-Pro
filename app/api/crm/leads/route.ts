@@ -5,6 +5,7 @@ import { buildLeadWhere } from '@/lib/lead-filters';
 
 export const dynamic = 'force-dynamic';
 
+
 export async function GET(req: NextRequest) {
   try {
     await initDatabase();
@@ -37,6 +38,7 @@ export async function GET(req: NextRequest) {
           l.deal_value, l.is_blacklisted, l.blacklist_reason, l.is_archived,
           l.created_at, l.updated_at,
           l.wa_status, l.wa_current_step, l.wa_service_type, l.wa_last_sent_at, l.wa_opted_out, l.wa_last_error,
+l.wa_needs_human_reply, l.wa_last_inbound_at, l.wa_last_inbound_preview,
           u.name as assigned_caller_name,
           (SELECT COUNT(*) FROM call_logs cl WHERE cl.lead_id = l.id) as total_calls,
           (SELECT cl.created_at FROM call_logs cl WHERE cl.lead_id = l.id ORDER BY cl.id DESC LIMIT 1) as last_called_at,

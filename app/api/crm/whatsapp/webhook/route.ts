@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
         `INSERT IGNORE INTO whatsapp_logs (lead_id, place_id, event, step, service_type, wa_message_id, direction, detail, event_key)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [lead?.id ?? null, p.placeId.slice(0, 120), map.log, step, typeof p.serviceType === 'string' ? p.serviceType.slice(0, 40) : null,
-         typeof p.waMessageId === 'string' ? p.waMessageId.slice(0, 80) : null, map.direction, detail, eventKey]
+        typeof p.waMessageId === 'string' ? p.waMessageId.slice(0, 80) : null, map.direction, detail, eventKey]
       );
       if (ins.affectedRows === 0) {
         await conn.rollback();
@@ -92,14 +92,27 @@ export async function POST(req: NextRequest) {
         params.push(ts, ts);
       }
       if (p.event === 'FAILED') { sets.push('wa_last_error = ?'); params.push(detail || 'Delivery failed'); }
-      if (p.event === 'OPTED_OUT') sets.push('wa_opted_out = 1');
+      if (p.event === 'REPLIED' || p.event === 'HUMAN_REPLY_NEEDED') {
+        sets.push(
+          'wa_needs_human_reply = 1',
+          'wa_last_inbound_at = GREATEST(COALESCE(wa_last_inbound_at, ?), ?)'
+        );
+        params.push(ts, ts);
+        if (detail) {
+          sets.push('wa_last_inbound_preview = ?');
+          params.push(detail);
+        }
+      }
+      if (p.event === 'OPTED_OUT') {
+        sets.push('wa_opted_out = 1', 'wa_needs_human_reply = 0');
+      }
       if (typeof p.serviceType === 'string' && p.serviceType) { sets.push('wa_service_type = COALESCE(wa_service_type, ?)'); params.push(p.serviceType.slice(0, 40)); }
 
       await conn.execute(`UPDATE leads SET ${sets.join(', ')} WHERE id = ?`, [...params, lead.id]);
       await conn.commit();
       return NextResponse.json({ success: true });
     } catch (err) {
-      await conn.rollback().catch(() => {});
+      await conn.rollback().catch(() => { });
       throw err;
     } finally {
       conn.release();
