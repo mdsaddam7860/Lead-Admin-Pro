@@ -437,8 +437,8 @@ export const CrmPortal: React.FC<CrmPortalProps> = ({
 
   // Fetch CRM Leads
   const fetchLeads = useCallback(
-    async (page = 1) => {
-      setIsLoading(true);
+    async (page = 1, silent = false) => {
+      if (!silent) setIsLoading(true);
       try {
         const params = new URLSearchParams({
           page: String(page),
@@ -462,7 +462,7 @@ export const CrmPortal: React.FC<CrmPortalProps> = ({
       } catch (err) {
         console.error("Error fetching leads:", err);
       } finally {
-        setIsLoading(false);
+        if (!silent) setIsLoading(false);
       }
     },
     [
@@ -477,16 +477,16 @@ export const CrmPortal: React.FC<CrmPortalProps> = ({
   );
 
   useEffect(() => {
-    if (activeChatLead) return; // Pause table polling while the chat drawer is open
+    if (activeChatLead || activeTab !== "leads") return;
 
     const interval = setInterval(() => {
       if (document.visibilityState === "visible") {
-        fetchLeads(pagination.page);
+        fetchLeads(pagination.page, true);
       }
     }, 10_000);
 
     return () => clearInterval(interval);
-  }, [pagination.page, activeChatLead]);
+  }, [pagination.page, activeChatLead, activeTab, fetchLeads]);
 
   useEffect(() => {
     fetchStats();
@@ -496,11 +496,10 @@ export const CrmPortal: React.FC<CrmPortalProps> = ({
   }, [fetchStats, fetchTeam, isManagement]);
 
   useEffect(() => {
-    // Only fetch paginated leads when user is on the leads tab or when leads are needed
     if (activeTab === "leads" || leads.length === 0) {
       fetchLeads(1);
     }
-  }, [activeTab, statusFilter, callerFilter, searchQuery, waFilter]);
+  }, [activeTab, fetchLeads]);
 
   const handleRefreshAll = async () => {
     setIsRefreshing(true);

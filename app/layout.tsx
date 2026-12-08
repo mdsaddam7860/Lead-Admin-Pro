@@ -1,75 +1,79 @@
-import type { Metadata, Viewport } from 'next';
-import './globals.css';
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
 
 export const viewport: Viewport = {
-  width: 'device-width',
+  width: "device-width",
   initialScale: 1,
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0f172a' },
-    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
   ],
 };
 
 export const metadata: Metadata = {
   title: {
-    default: 'LeadAdmin Portal – B2B Lead Generator, CRM & Telecalling Management',
-    template: '%s | LeadAdmin Portal',
+    default:
+      "LeadAdmin Portal – B2B Lead Generator, CRM & Telecalling Management",
+    template: "%s | LeadAdmin Portal",
   },
   description:
-    'LeadAdmin Portal is a full-stack B2B lead generation platform. Scrape Google Maps leads, run automated SEO audits, manage telecalling CRM, track callbacks, and boost conversions with role-based dashboards for Owners, Managers & Callers.',
+    "LeadAdmin Portal is a full-stack B2B lead generation platform. Scrape Google Maps leads, run automated SEO audits, manage telecalling CRM, track callbacks, and boost conversions with role-based dashboards for Owners, Managers & Callers.",
   keywords: [
-    'lead generation',
-    'B2B leads',
-    'CRM software',
-    'telecalling CRM',
-    'Google Maps scraper',
-    'local business leads',
-    'SEO audit tool',
-    'lead management system',
-    'calling CRM',
-    'GMB lead generator',
-    'business lead scraper',
-    'sales CRM dashboard',
-    'lead tracking software',
-    'telecaller management',
+    "lead generation",
+    "B2B leads",
+    "CRM software",
+    "telecalling CRM",
+    "Google Maps scraper",
+    "local business leads",
+    "SEO audit tool",
+    "lead management system",
+    "calling CRM",
+    "GMB lead generator",
+    "business lead scraper",
+    "sales CRM dashboard",
+    "lead tracking software",
+    "telecaller management",
   ],
-  authors: [{ name: 'LeadAdmin Portal' }],
-  creator: 'LeadAdmin Portal',
-  publisher: 'LeadAdmin Portal',
+  authors: [{ name: "LeadAdmin Portal" }],
+  creator: "LeadAdmin Portal",
+  publisher: "LeadAdmin Portal",
   robots: {
     index: true,
     follow: true,
     googleBot: {
       index: true,
       follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
     },
   },
   openGraph: {
-    type: 'website',
-    locale: 'en_IN',
-    siteName: 'LeadAdmin Portal',
-    title: 'LeadAdmin Portal – B2B Lead Generator, CRM & Telecalling Management',
+    type: "website",
+    locale: "en_IN",
+    siteName: "LeadAdmin Portal",
+    title:
+      "LeadAdmin Portal – B2B Lead Generator, CRM & Telecalling Management",
     description:
-      'Full-stack B2B lead generation platform. Scrape Google Maps leads, run SEO audits, manage telecalling CRM with role-based dashboards.',
+      "Full-stack B2B lead generation platform. Scrape Google Maps leads, run SEO audits, manage telecalling CRM with role-based dashboards.",
   },
   twitter: {
-    card: 'summary_large_image',
-    title: 'LeadAdmin Portal – B2B Lead Generator & CRM',
+    card: "summary_large_image",
+    title: "LeadAdmin Portal – B2B Lead Generator & CRM",
     description:
-      'Scrape local business leads, audit websites, and manage telecalling operations with a powerful CRM dashboard.',
+      "Scrape local business leads, audit websites, and manage telecalling operations with a powerful CRM dashboard.",
   },
   icons: {
-    icon: '/lead-admin-portal-logo.svg',
-    apple: '/lead-crm-apple-touch-icon.svg',
+    icon: "/lead-admin-portal-logo.svg",
+    apple: "/lead-crm-apple-touch-icon.svg",
   },
-  manifest: '/site.webmanifest',
-  metadataBase: new URL('http://localhost:3000'),
+  manifest: "/site.webmanifest",
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
+  ),
 };
 
-import { ToastContainer } from '@/components/crm/ToastContainer';
+import { ToastContainer } from "@/components/crm/ToastContainer";
 
 export default function RootLayout({
   children,
